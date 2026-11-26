@@ -8,10 +8,6 @@
 
   var themeListeners = [];
 
-  function storedTheme() {
-    try { return localStorage.getItem('theme'); } catch (e) { return null; }
-  }
-
   function currentTheme() {
     return root.dataset.theme === 'dark' ? 'dark' : 'light';
   }
@@ -45,12 +41,6 @@
     btn.addEventListener('click', function () {
       setTheme(currentTheme() === 'dark' ? 'light' : 'dark');
     });
-  });
-
-  // Follow the system setting until the visitor picks a theme themselves
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function (e) {
-    var saved = storedTheme();
-    if (saved !== 'light' && saved !== 'dark') applyTheme(e.matches ? 'dark' : 'light');
   });
 
   // Sync button states with the theme set by the inline script in <head>
@@ -88,6 +78,7 @@
     var lastInteraction = 0;
     var direction = 1;
     var loadId = 0;
+    var started = false;
 
     function render() {
       var index = Math.round(pos);
@@ -160,7 +151,7 @@
       var tick = function (now) {
         var dt = now - prev;
         prev = now;
-        if (!drag && now - lastInteraction > IDLE_DELAY) {
+        if (started && !drag && now - lastInteraction > IDLE_DELAY) {
           pos += direction * dt * AUTO_SPEED;
           if (pos >= LAST) { pos = LAST; direction = -1; }
           if (pos <= 0) { pos = 0; direction = 1; }
@@ -171,9 +162,28 @@
       requestAnimationFrame(tick);
     }
 
-    themeListeners.push(load);
+    themeListeners.push(function (theme) {
+      if (started) load(theme);
+    });
     render();
-    load(currentTheme());
+
+    function start() {
+      if (started) return;
+      started = true;
+      load(currentTheme());
+    }
+
+    if ('IntersectionObserver' in window) {
+      var observer = new IntersectionObserver(function (entries) {
+        if (entries.some(function (entry) { return entry.isIntersecting; })) {
+          observer.disconnect();
+          start();
+        }
+      }, { rootMargin: '300px' });
+      observer.observe(el);
+    } else {
+      start();
+    }
   }
 
   document.querySelectorAll('[data-turntable]').forEach(initTurntable);
@@ -185,7 +195,7 @@
     btn.addEventListener('click', function () {
       var open = btn.getAttribute('aria-expanded') !== 'true';
       btn.setAttribute('aria-expanded', String(open));
-      btn.textContent = open ? 'Close manifesto —' : 'Read the full manifesto +';
+      btn.textContent = open ? 'Close the notes —' : 'Read the notes in full +';
       panel.hidden = !open;
     });
   });
